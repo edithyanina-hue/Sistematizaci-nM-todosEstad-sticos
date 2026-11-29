@@ -4,4 +4,5 @@ Esta carpeta contiene las representaciones visuales del análisis de datos.
 - Gráficos de barras.
 - Histogramas.
 - Diagramas de dispersión.
-- Diagramas de caja. - Gráficos de líneas.
+- Diagramas de caja.
+- Gráficos de líneas.
