@@ -1,0 +1,291 @@
+---
+title: "GRUPO 02"
+format: html
+editor: visual
+GRUPO 2
+- Méndez Pajares, Connie Michelle
+- Muñoz Sánchez, Percy Giuliano Francesco
+- Villalobos Laguna, Edith Yanina
+- Maria de los Angeles Armas Terrones
+---
+
+## 1. Cargar los paquetes
+
+```{r}
+install.packages("performance")
+```
+
+```{r}
+library(tidyverse)
+library(here)
+library(rio)
+library(gtsummary)
+library(car)
+library(survival)
+library(performance)
+```
+
+Cargando los datos
+
+```{r}
+data_autismo <- import(file.choose())
+```
+
+Vistazo al dataset
+
+```{r}
+head(data_autismo)
+```
+
+### 2. Análisis univariado 
+
+Definimos las categorías de referencia para las variables categóricas mediante la función `mutate()` en combinación con `relevel()`
+
+```{r}
+library(rio)
+
+autismo <- import(file.choose())
+```
+
+```{r}
+autismo_1 <- autismo |>
+  mutate(
+    Edad = na_if(as.character(Edad), "?"),
+    Edad = as.numeric(Edad),
+    Genero = relevel(as.factor(Genero), ref = "Femenino"),
+    Etnicidad = relevel(as.factor(Etnicidad), ref = "Blanco-Europeo"),
+    Ictericia_al_nacer = relevel(as.factor(Ictericia_al_nacer), ref = "No"),
+    Diagnostico_autismo = relevel(as.factor(Diagnostico_autismo), ref = "No"),
+    Uso_prev_aplicacion = relevel(as.factor(Uso_prev_aplicacion), ref = "No"),
+    Quien_completa_prueba = relevel(as.factor(Quien_completa_prueba), ref = "Padre/Madre"),
+    Diagnostico_ASD = relevel(as.factor(Diagnostico_ASD), ref = "No")
+  ) |>
+  na.omit()
+```
+
+Para obtener la tabla con los resultados del análisis univariado, se utiliza la función `tbl_uvregression()`
+
+```{r}
+library(gtsummary)
+
+tabla_reg_log_univ <- autismo_1 |>
+  tbl_uvregression(
+    include = c(
+      Edad,
+      Genero,
+      Etnicidad,
+      Ictericia_al_nacer,
+      Diagnostico_autismo,
+      Uso_prev_aplicacion,
+      Quien_completa_prueba
+    ),
+    y = Diagnostico_ASD,
+    method = glm,
+    method.args = list(family = binomial),
+    exponentiate = TRUE,
+    conf.int = TRUE,
+    hide_n = TRUE,
+    add_estimate_to_reference_rows = FALSE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    estimate_fun = ~ style_number(.x, digits = 2),
+    label = list(
+      Edad ~ "Edad (años)",
+      Genero ~ "Sexo",
+      Etnicidad ~ "Etnicidad",
+      Ictericia_al_nacer ~ "Ictericia al nacer",
+      Diagnostico_autismo ~ "Diagnóstico de autismo",
+      Uso_prev_aplicacion ~ "Uso previo de la aplicación",
+      Quien_completa_prueba ~ "Quién completa la prueba"
+    )
+  ) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(
+    estimate = "**OR no ajustado**",
+    p.value = "**Valor p**"
+  )
+
+tabla_reg_log_univ
+```
+
+En esta tabla, los resultados se expresan como odds ratios no ajustados (OR) con sus respectivos intervalos de confianza al 95% y valores p.
+
+En el análisis univariado, se observa que la edad presenta una asociación positiva, pero no estadísticamente significativa con la clasificación de ASD (OR = 1.07; p = 0.199). En cuanto a las variables categóricas, únicamente las categorías Desconocido (OR = 0.36; p = 0.008) y Oriente Medio (OR = 0.33; p = 0.018) de etnicidad, así como Desconocido en quién completa la prueba (OR = 0.43; p = 0.022), mostraron asociaciones estadísticamente significativas. Las demás variables no presentaron asociaciones significativas (p mayor a 0.05).
+
+### 3. Análisis multivariado
+
+***a) eliminación hacia atrás (backward elimination)***
+
+***b) selección hacia adelante (forward selection)***
+
+***c) selección paso a paso (stepwise selection).***
+
+**Paso 1. Ajuste del modelo inicial**
+
+Ajustamos un modelo de regresión logística binaria que incluya todas las variables candidatas
+
+```{r}
+var_modelo <- glm(
+  Diagnostico_ASD ~ Edad + Genero + Etnicidad +
+    Ictericia_al_nacer + Diagnostico_autismo +
+    Uso_prev_aplicacion + Quien_completa_prueba,
+  data = autismo_1,
+  family = binomial(link = "logit")
+)
+
+summary(var_modelo)
+```
+
+**Paso 2a. Realizamos la selección de variables** usando la técnica Eliminación hacia atrás (Backward elimination).
+
+```{r}
+multi_backward <- var_modelo |>
+  step(direction = "backward", trace = FALSE)
+
+summary(multi_backward)
+```
+
+**Paso 2b. Realizamos la selección de variables** usando la técnica Selección hacia adelante (Forward selection).
+
+```{r}
+modelo_nulo <- glm(
+  Diagnostico_ASD ~ 1,
+  data = autismo_1,
+  family = binomial(link = "logit")
+)
+
+multi_forward <- modelo_nulo |>
+  step(
+    scope = formula(var_modelo),
+    direction = "forward",
+    trace = FALSE
+  )
+
+summary(multi_forward)
+```
+
+**Paso 3c. Realizamos la selección de variables** usando la técnica Selección paso a paso (Stepwise selection).
+
+```{r}
+multi_stepwise <- var_modelo |>
+  step(direction = "both", trace = FALSE)
+
+summary(multi_stepwise)
+```
+
+comparar los valores de AIC y la multicolinealidad entre las variables seleccionadas por cada uno de los modelos.
+
+**Paso 3. Estimados el AIC para los modelos.**
+
+Podemos visualizar el AIC y cuáles variables han sido seleccionadas en cada modelo, usando la función summary.
+
+```{r}
+summary(multi_backward)
+```
+
+```{r}
+summary(multi_forward)
+```
+
+```{r}
+summary(multi_stepwise)
+```
+
+### Evaluación de colinealidad
+
+Finalmente, evaluamos la colinealidad usando la función `check_collinearity()` del paquete `performance`.
+
+```{r}
+performance::check_collinearity(multi_backward, ci = NULL)
+```
+
+```{r}
+performance::check_collinearity(multi_forward, ci = NULL)
+```
+
+```{r}
+performance::check_collinearity(multi_stepwise, ci = NULL)
+```
+
+## 4. Reporte del análisis univariado y multivariado
+
+Tabla para los resultados de la regresión univariado (no ajustado)
+
+```{r}
+tabla_univ <- autismo_1 |>
+  tbl_uvregression(
+    include = c(
+      Edad,
+      Genero,
+      Etnicidad,
+      Ictericia_al_nacer,
+      Diagnostico_autismo,
+      Uso_prev_aplicacion,
+      Quien_completa_prueba
+    ),
+    y = Diagnostico_ASD,
+    method = glm,
+    method.args = list(family = binomial),
+    exponentiate = TRUE,
+    conf.int = TRUE,
+    hide_n = TRUE,
+    add_estimate_to_reference_rows = FALSE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    estimate_fun = ~ style_number(.x, digits = 2),
+    label = list(
+      Edad ~ "Edad (años)",
+      Genero ~ "Sexo",
+      Etnicidad ~ "Etnicidad",
+      Ictericia_al_nacer ~ "Ictericia al nacer",
+      Diagnostico_autismo ~ "Diagnóstico de autismo",
+      Uso_prev_aplicacion ~ "Uso previo de la aplicación",
+      Quien_completa_prueba ~ "Quién completa la prueba"
+    )
+  ) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(
+    estimate = "**OR no ajustado**",
+    p.value = "**Valor P**"
+  )
+
+tabla_univ
+```
+
+Tabla para los resultados de la regresión multivariable (ajustado)
+
+```{r}
+tabla_multi <- multi_stepwise |>
+  tbl_regression(
+    exponentiate = TRUE,
+    conf.int = TRUE,
+    pvalue_fun = ~ style_pvalue(.x, digits = 3),
+    estimate_fun = ~ style_number(.x, digits = 2),
+    label = list(
+      Etnicidad ~ "Etnicidad",
+      Diagnostico_autismo ~ "Diagnóstico de autismo"
+    )
+  ) |>
+  bold_labels() |>
+  bold_p(t = 0.05) |>
+  modify_header(
+    estimate = "**OR ajustado**",
+    p.value = "**Valor P**"
+  )
+
+tabla_multi
+```
+
+La tabla final la construimos usando la función `tbl_merge()`. De modo que la tabla del análisis univariado o no ajustado y multivariado o ajustado, se muestren lado a lado.
+
+```{r}
+tabla_final <-
+  tbl_merge(
+    tbls = list(tabla_univ, tabla_multi),
+    tab_spanner = c("**Univariado**", "**Multivariado**")
+  )
+
+tabla_final
+```
+
+**INTERPRETACIÓN:** En el modelo de regresión logística multivariado ajustado, la etnicidad presentó asociaciones estadísticamente significativas con la clasificación de ASD. Específicamente, las categorías Desconocido (OR = 0.33; IC 95 %: 0.15–0.70; p = 0.005) y Oriente Medio (OR = 0.31; IC 95 %: 0.12–0.75; p = 0.012) mostraron menores odds de presentar una clasificación positiva de ASD en comparación con la categoría Blanco-Europeo. Por otro lado, el diagnóstico previo de autismo no mostró una asociación estadísticamente significativa (OR = 0.60; IC 95 %: 0.30–1.16; p = 0.132).
