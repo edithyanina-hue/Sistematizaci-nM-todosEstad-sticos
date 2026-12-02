@@ -1,0 +1,195 @@
+---
+title: "GRUPO 02"
+format: html
+editor: visual
+GRUPO 2
+- Méndez Pajares, Connie Michelle
+- Muñoz Sánchez, Percy Giuliano Francesco
+- Villalobos Laguna, Edith Yanina
+- Maria de los Angeles Armas Terrones
+---
+
+# 1. Análisis de conglomerados (Hierarchical Clustering)
+
+## Instalar y cargar los paquetes
+
+```{r}
+install.packages("factoextra")
+install.packages("cluster")
+```
+
+```{r}
+library(factoextra)
+library(cluster)
+library(here)
+library(rio)
+library(tidyverse)
+```
+
+Cargando los datos
+
+```{r}
+data_autismo <- import(file.choose())
+```
+
+Vistazo al dataset
+
+```{r}
+head(data_autismo)
+```
+
+## Preparación de los datos numéricos
+
+```{r}
+library(tidyverse)
+
+autismo <- read.csv(
+  file.choose(),
+  na.strings = c("", "NA", "?"),
+  stringsAsFactors = FALSE
+)
+
+autismo_data_1 <- autismo |>
+  mutate(
+    Edad = as.numeric(Edad)
+  ) |>
+  select(
+    ID,
+    Edad,
+    starts_with("Puntuacion_P")
+  ) |>
+  drop_na() |>
+  column_to_rownames("ID")
+```
+
+```{r}
+autismo_data_escalado <- scale(autismo_data_1)
+```
+
+Un vistazo a los datos antes del escalamiento:
+
+```{r}
+head(autismo_data_1)
+```
+
+y un vistazo después del escalamiento:
+
+```{r}
+head(autismo_data_escalado)
+```
+
+## Cálculo de distancias
+
+podemos utilizar la función `dist()` para calcular la distancia entre cada par de objetos en un conjunto de datos. El resultado de este cálculo se conoce como matriz de distancias o de disimilitud.
+
+```{r}
+dist_autismo_data <- dist(
+  autismo_data_escalado,
+  method = "euclidean"
+)
+```
+
+## Visualizando las distancias euclidianas con un mapa de calor
+
+Una forma de visualizar si existen patrones de agrupamiento es usando mapas de calor (heatmaps). En R usamos la función `fviz_dist()` del paquete factoextra para crear un mapa de calor.
+
+```{r}
+library(factoextra)
+
+fviz_dist(dist_autismo_data)
+```
+
+## función de enlace (linkage)
+
+La función de enlace (linkage) toma la información de distancias devuelta por la función `dist()` y agrupa pares de objetos en clústeres basándose en su similitud. En este ejemplo, usamos el método de varianza mínima de Ward.
+
+```{r}
+dist_link_autismo_data <- hclust(
+  d = dist_autismo_data,
+  method = "ward.D2"
+)
+```
+
+## Dendrogramas para la visualización de patrones
+
+Los dendrogramas es una representación gráfica del árbol jerárquico generado por la función `hclust()`.
+
+```{r}
+library(factoextra)
+
+fviz_dend(dist_link_autismo_data, cex = 0.7)
+```
+
+En la parte inferior, cada punto de datos se representa como un grupo independiente, y a medida que se asciende, los grupos similares se combinan. Cuanto más bajo es el punto de unión, mayor es la similitud entre los grupos.
+
+## 
+
+```{r}
+fviz_dend(
+  dist_link_autismo_data,
+  k = 3,
+  cex = 0.5,
+  k_colors = c("#2E9FDF", "#E7B800", "#FC4E07"),
+  color_labels_by_k = TRUE,
+  rect = TRUE
+)
+```
+
+# 2. Algoritmo K-Means
+
+## Estimamos el número óptimo de clusters
+
+realizar el agrupamiento k-means probando diferentes valores de k (número de clústeres). Luego, se grafica la suma de cuadrados dentro de los clústeres (WSS) en función del número de clústeres. En R, podemos usar la función fviz_nbclust() para estimar el número óptimo de clústeres.
+
+Primero escalamos los datos:
+
+```{r}
+autismo_data_escalado <- scale(autismo_data_1)
+```
+
+Ahora graficamos la suma de cuadrados dentro de los gráficos
+
+```{r}
+fviz_nbclust(
+  autismo_data_escalado,
+  kmeans,
+  nstart = 25,
+  method = "wss"
+) +
+  geom_vline(xintercept = 3, linetype = 2)
+```
+
+El punto donde la curva forma una "rodilla" o quiebre suele indicar el número óptimo de clústeres. Para nuestro gráfico, es en el número de cluster 3.
+
+## Cálculo del agrupamiento k-means
+
+```{r}
+set.seed(123)
+
+km_res <- kmeans(autismo_data_escalado, 3, nstart = 25)
+```
+
+```{r}
+km_res
+```
+
+\- Clúster 1 (86 participantes): Presenta puntuaciones inferiores al promedio en la mayoría de las preguntas, destacando valores bajos en P6, P4 y P9.
+
+\- Clúster 2 (82 participantes): Muestra puntuaciones cercanas al promedio en la mayoría de las preguntas, aunque destaca una puntuación considerablemente baja en P7 y un valor superior en P6.
+
+\- Clúster 3 (120 participantes): Presenta puntuaciones superiores al promedio en todas las preguntas, destacando P7, P9 y P4. Es el grupo con mayor número de participantes.
+
+## Visualización de los clústeres k-means
+
+```{r}
+fviz_cluster(
+  km_res,
+  data = autismo_data_escalado,
+  palette = c("#2E9FDF", "#E7B800", "#FC4E07"),
+  ellipse.type = "euclid",
+  repel = TRUE,
+  ggtheme = theme_minimal()
+)
+```
+
+El gráfico muestra la distribución de los participantes en tres clústeres. Se observa que el grupo 1 (azul) se concentra principalmente hacia la izquierda, el grupo 2 (amarillo) presenta una distribución central y el grupo 3 (rojo) se ubica mayormente hacia la derecha. Sin embargo, existe cierto solapamiento entre los grupos, especialmente entre el segundo y el tercero, lo que indica que sus características presentan algunas similitudes. Los dos componentes principales explican el 33.8 % de la variabilidad total (Dim1 = 22.5 % y Dim2 = 11.3 %), por lo que se recomienda realizar análisis adicionales para evaluar las diferencias entre los grupos.
